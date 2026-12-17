@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>namecheck</title>
+<style>
+body{margin:0;padding:20px;background:#333;color:#f5f5f2;font:16px system-ui;max-width:600px;margin:auto}
+h1{font-size:44px;letter-spacing:-.04em}
+select,button{font:inherit;width:100%;padding:14px;margin:6px 0;border-radius:12px;border:1px solid #fff4;background:#222;color:#fff}
+button{background:#f5f5f2;color:#181818;font-weight:600}
+li{font-family:monospace;padding:6px 0}
+</style></head><body>
+<h1>New check.</h1>
+<p>GitHub only. About 60 checks an hour.</p>
+<select id="len"><option value="4">4 characters</option><option value="5">5 characters</option></select>
+<button id="go">Start</button>
+<p id="st" aria-live="polite">Ready</p>
+<h2>Maybe free</h2><ul id="found"></ul>
+<script>
+const $=id=>document.getElementById(id),C='abcdefghijklmnopqrstuvwxyz0123456789',seen=new Set();
+let on=false,timer;
+function next(ms){if(on){clearTimeout(timer);timer=setTimeout(check,ms)}}
+async function check(){
+  let n;
+  do n=Array.from({length:+$('len').value},()=>C[Math.random()*36|0]).join('');while(seen.has(n));
+  try{
+    const r=await fetch('https://api.github.com/users/'+n);
+    if(!on)return;
+    if(r.status===403||r.status===429){
+      const reset=+r.headers.get('x-ratelimit-reset')*1000;
+      const wait=Math.max(reset-Date.now(),60000);
+      $('st').textContent='Limit reached. Resumes at '+new Date(Date.now()+wait).toLocaleTimeString();
+      return next(wait);
+    }
+    if(r.status===404){const li=document.createElement('li');li.textContent=n;$('found').prepend(li)}
+    if(r.ok||r.status===404){seen.add(n);$('st').textContent=n+': '+(r.ok?'taken':'maybe free')+' ('+seen.size+' checked)'}
+    else $('st').textContent='GitHub error, retrying';
+  }catch(e){$('st').textContent='No connection, retrying'}
+  next(2000);
+}
+$('go').onclick=()=>{on=!on;clearTimeout(timer);$('go').textContent=on?'Stop':'Start';if(on)check();else $('st').textContent='Stopped'};
+</script></body></html>
